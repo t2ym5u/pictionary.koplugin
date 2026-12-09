@@ -2,5 +2,5 @@ local _ = require("gettext")
 return {
     fullname    = _("Draw & Guess"),
     description = _("Draw words against the clock — team-based party game."),
-    version     = "1.5.8",
+    version     = "1.5.9",
 }
