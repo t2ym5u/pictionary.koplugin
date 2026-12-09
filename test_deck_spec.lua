@@ -26,7 +26,7 @@ describe("pictionary deck", function()
         assert.are.equal(#Words.fr[1].words.e, #pool)
         for _, e in ipairs(pool) do assert.are.equal("Animaux", e.cat) end
         local mixed = Deck.buildPool(Words, "en", "animals", "mixed")
-        assert.are.equal(120, #mixed)
+        assert.are.equal(240, #mixed)
     end)
 
     it("lists each word once in the 'all categories' pool", function()

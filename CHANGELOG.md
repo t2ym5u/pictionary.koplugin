@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.6.0] - 2026-12-09
+
+### Added
+- Twice as many English words: 80 per category and level instead of 40,
+  5,760 in all (was 2,880), written by hand like the French list doubled
+  in 1.5.0. The no-repeat history (6,000 words) already covers them.
+
+### Changed
+- Picks up game-common 1.25.0: board zoom with clue bands on every side,
+  board refreshes through the screen.
+- Brand names are replaced by the generic thing, so word counts are
+  unchanged. English: Frisbee, Thermos, Vespa, Jet ski, Meccano set and
+  Nerf dart become Shuttlecock, Vacuum flask, Motor scooter, Water
+  scooter, Metal construction set and Foam dart. French: Frisbee, Thermos,
+  Walkman, Polaroid, Vespa, Jeep, Jet ski, Mobylette, Solex, Zodiac, Jeep
+  lunaire, Jacuzzi extérieur and Meccano become Volant de badminton,
+  Bouteille isotherme, Lecteur de cassettes, Appareil photo instantané,
+  Vélo cargo, Tout-terrain, Scooter des mers, Cyclomoteur, Vélomoteur,
+  Canot pneumatique, Buggy lunaire, Spa extérieur and Jeu de construction
+  en métal.
+
 ## [1.5.9] - 2026-12-09
 
 ### Changed
