@@ -9,6 +9,7 @@ end
 
 local Device          = require("device")
 local Font            = require("ui/font")
+local Geom            = require("ui/geometry")
 local HorizontalGroup = require("ui/widget/horizontalgroup")
 local HorizontalSpan  = require("ui/widget/horizontalspan")
 local RenderText      = require("ui/rendertext")
@@ -18,11 +19,13 @@ local TextWidget      = require("ui/widget/textwidget")
 local UIManager       = require("ui/uimanager")
 local VerticalGroup   = require("ui/widget/verticalgroup")
 local VerticalSpan    = require("ui/widget/verticalspan")
+local Widget          = require("ui/widget/widget")
 local _               = require("i18n")
 local T               = require("ffi/util").template
 
 local MenuHelper  = require("menu_helper")
 local ScreenBase  = require("screen_base")
+local Timer       = require("timer")
 local Words       = lrequire("words")
 local Deck        = lrequire("deck")
 
@@ -57,6 +60,32 @@ end
 -- A paragraph wrapped to `width`, centred.
 local function wrapText(text, face, width)
     return TextBoxWidget:new{ text = text, face = face, width = width, alignment = "center" }
+end
+
+-- ---------------------------------------------------------------------------
+-- TimerBox -- the countdown text, centred in a box of fixed width that
+-- remembers where it was painted: a tick repaints and refreshes this box
+-- alone (ScreenBase:repaintPart), not the whole screen.
+-- ---------------------------------------------------------------------------
+
+local TimerBox = Widget:extend{ width = nil, text_widget = nil }
+
+function TimerBox:getSize()
+    return Geom:new{ w = self.width, h = self.text_widget:getSize().h }
+end
+
+function TimerBox:setText(text)
+    self.text_widget:setText(text)
+end
+
+function TimerBox:paintTo(bb, x, y)
+    local sz = self.text_widget:getSize()
+    self.dimen = Geom:new{ x = x, y = y, w = self.width, h = sz.h }
+    self.text_widget:paintTo(bb, x + math.floor((self.width - sz.w) / 2), y)
+end
+
+function TimerBox:free()
+    self.text_widget:free()
 end
 
 local DEFAULT_NB_TEAMS = 2
@@ -131,32 +160,57 @@ end
 -- Timer
 -- ---------------------------------------------------------------------------
 
-function PictionaryScreen:_startCountdown()
-    self._tick_gen = (self._tick_gen or 0) + 1
+-- The time left is read from a game-common Timer at each tick, not counted
+-- down one tick at a time: a slow repaint no longer lengthens the turn, and
+-- the Timer stops while the reader sleeps (ScreenBase:onSuspend).
+function PictionaryScreen:_startCountdown(seconds)
+    self:_stopCountdown()
+    self.time_remaining = seconds
+    self._clock_total   = seconds
+    self._clock         = Timer:new()
+    self._clock:start()
     local gen = self._tick_gen
     self:schedule(1, function() self:_onTick(gen) end)
 end
 
 function PictionaryScreen:_stopCountdown()
     self._tick_gen = (self._tick_gen or 0) + 1
+    if self._clock then
+        self.time_remaining = self:_secondsLeft()
+        self._clock:stop()
+        self._clock = nil
+    end
 end
 
+-- Whole seconds left in the turn.
+function PictionaryScreen:_secondsLeft()
+    if not self._clock then return self.time_remaining end
+    return math.max(0, self._clock_total - math.floor(self._clock:getElapsed()))
+end
+
+-- Once a second: only the timer box is repainted, and only when its text
+-- changes.
 function PictionaryScreen:_onTick(gen)
     if gen ~= self._tick_gen then return end
-    self.time_remaining = math.max(0, self.time_remaining - 1)
-    if self.timer_widget then
+    local left = self:_secondsLeft()
+    local changed = left ~= self.time_remaining
+    self.time_remaining = left
+    if changed and self.timer_widget then
         self.timer_widget:setText(self:_timerText())
-        UIManager:setDirty(self, function() return "fast", self.dimen end)
+        self:repaintPart(self.timer_widget)
     end
-    if self.time_remaining > 0 then
+    if left > 0 then
         self:schedule(1, function() self:_onTick(gen) end)
+    else
+        -- At zero: the clock stops, [✓]/[✗] stay for the team to answer.
+        self:_stopCountdown()
     end
-    -- At zero: timer stops, [✓]/[✗] buttons remain for manual resolution
 end
 
 function PictionaryScreen:_timerText()
-    local m = math.floor(self.time_remaining / 60)
-    local s = self.time_remaining % 60
+    local left = self:_secondsLeft()
+    local m = math.floor(left / 60)
+    local s = left % 60
     return string.format("%d:%02d", m, s)
 end
 
@@ -168,11 +222,10 @@ function PictionaryScreen:onReveal()
     local entry         = self:_pickWord()
     self.current_word   = entry.word
     self.current_cat    = entry.cat
-    self.time_remaining = self.duration
     self.phase          = "drawing"
+    self:_startCountdown(self.duration)
     self:buildLayout()
     UIManager:setDirty(self, function() return "ui", self.dimen end)
-    self:_startCountdown()
 end
 
 function PictionaryScreen:onResult(found)
@@ -375,9 +428,12 @@ function PictionaryScreen:_buildDrawingLayout()
     local vs3    = Size.span.vertical_large * 3
 
     -- Timer
-    self.timer_widget = TextWidget:new{
-        text = self:_timerText(),
-        face = pxFace(short * 0.16),
+    self.timer_widget = TimerBox:new{
+        width       = bw,
+        text_widget = TextWidget:new{
+            text = self:_timerText(),
+            face = pxFace(short * 0.16),
+        },
     }
 
     local content = VerticalGroup:new{
